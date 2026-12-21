@@ -1,0 +1,30 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'build.sh', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Android build tools
+        run: sudo apt-get update && sudo apt-get install -y aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 default-jdk-headless
+      - name: Restore signing key (optional secret KEYSTORE_BASE64)
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: '[ -z "$KS" ] || echo "$KS" | base64 -d > "$HOME/apkx.keystore"'
+      - run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApkExplorer
+          path: release/ApkExplorer.apk
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest release/ApkExplorer.apk --title "APK Explorer (latest build)" --notes "Built by GitHub Actions from $GITHUB_SHA"
