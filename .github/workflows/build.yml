@@ -19,6 +19,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
+          restore-keys: gradle-
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Signing key
@@ -34,8 +42,16 @@ jobs:
             keytool -genkeypair -keystore app/signing_cert.p12 -storetype PKCS12 -storepass android404 -alias key404 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Scripting 404"
             echo "KEYSTORE_PASSWORD=android404" >> "$GITHUB_ENV"; echo "KEY_PASSWORD=android404" >> "$GITHUB_ENV"; echo "KEY_ALIAS=key404" >> "$GITHUB_ENV"
           fi
-      - name: Build
-        run: chmod +x gradlew && ./gradlew assembleFullRelease --no-daemon --stacktrace
+      - name: Build (retries, with Maven Central mirror on odd attempts)
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3; do
+            if [ $((i % 2)) = 1 ]; then export MAVEN_MIRROR=https://maven-central.storage-download.googleapis.com/maven2/; else unset MAVEN_MIRROR; fi
+            ./gradlew assembleFullRelease --no-daemon --stacktrace -I .github/ci-mirror.init.gradle \
+              -Dorg.gradle.internal.repository.max.tentatives=8 -Dorg.gradle.internal.repository.initial.backoff=3000 && exit 0
+            echo "Attempt $i failed, retrying"; sleep $((i * 45))
+          done
+          exit 1
       - name: Collect and verify APK
         run: |
           cp app/build/outputs/apk/full/release/*.apk ApkExplorer404.apk
@@ -51,6 +67,14 @@ jobs:
           SHA=$(sha256sum ApkExplorer404.apk | cut -d' ' -f1)
           printf 'Built from %s\n\nSHA-256: %s\n' "$GITHUB_SHA" "$SHA" > notes.txt
           gh release create "build-${{ github.run_number }}" ApkExplorer404.apk --target "$GITHUB_SHA" --latest --title "APK Explorer 404 build ${{ github.run_number }}" --notes-file notes.txt
+      - name: Save Gradle cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}-${{ github.run_id }}
       - name: Upload build reports on failure
         if: failure()
         uses: actions/upload-artifact@v4

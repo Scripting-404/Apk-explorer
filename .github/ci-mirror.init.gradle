@@ -1,0 +1,15 @@
+// CI only: Maven Central answers 429 to GitHub runners, so optionally point it at Google's mirror.
+def mirror = System.getenv('MAVEN_MIRROR')
+if (mirror) {
+    def swap = { repos ->
+        repos.all { repo ->
+            if (repo instanceof MavenArtifactRepository && repo.url.toString().startsWith('https://repo.maven.apache.org/maven2')) {
+                repo.url = mirror
+            }
+        }
+    }
+    beforeSettings { settings ->
+        swap(settings.pluginManagement.repositories)
+        swap(settings.dependencyResolutionManagement.repositories)
+    }
+}
