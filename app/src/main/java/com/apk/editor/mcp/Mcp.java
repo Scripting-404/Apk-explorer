@@ -60,46 +60,71 @@ public class Mcp {
         Toast.makeText(c, s, Toast.LENGTH_LONG).show();
     }
 
-    public static void menu(final Activity a) {
-        final SharedPreferences p = a.getSharedPreferences("p", 0);
-        final String[] n = {"MCP URL", McpService.on ? "Stop MCP" : "Start MCP", "Shizuku: " + (Ops.shizuku() ? "ON" : "OFF"), "Allow all files access"};
-        Ops.ctx = a.getApplicationContext();
-        new AlertDialog.Builder(a).setTitle("MCP: " + status()).setItems(n, new DialogInterface.OnClickListener() {
-            public void onClick(DialogInterface d, int w) {
-                try {
-                    if (w == 0) {
-                        final EditText e = new EditText(a);
-                        e.setText(p.getString("url", ""));
-                        new AlertDialog.Builder(a).setTitle("MCP URL").setView(e).setNegativeButton("Cancel", null)
-                                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
-                                    public void onClick(DialogInterface x, int y) { p.edit().putString("url", e.getText().toString().trim()).apply(); }
-                                }).show();
-                    } else if (w == 1) {
-                        Intent i = new Intent(a, McpService.class);
-                        if (McpService.on) a.stopService(i);
-                        else if (!p.getString("url", "").startsWith("https://")) toast(a, "Set the MCP URL first");
-                        else {
-                            if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
-                            if (Build.VERSION.SDK_INT >= 26) Context.class.getMethod("startForegroundService", Intent.class).invoke(a, i);
-                            else a.startService(i);
-                        }
-                    } else if (w == 2) {
-                        final boolean v = !Ops.shizuku();
-                        p.edit().putBoolean("shizuku", v).apply();
-                        if (v) new Thread() {
-                            public void run() {
-                                String m;
-                                try { m = new String(Ops.sh("id", null)); }
-                                catch (Exception e) { m = String.valueOf(e.getMessage()); p.edit().putBoolean("shizuku", false).apply(); }
-                                final String r = m;
-                                new Handler(Looper.getMainLooper()).post(new Runnable() { public void run() { toast(a, r); } });
-                            }
-                        }.start();
-                    } else if (Build.VERSION.SDK_INT >= 30) {
-                        a.startActivity(new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + a.getPackageName())));
+    static SharedPreferences prefs(Context c) {
+        Ops.ctx = c.getApplicationContext();
+        return c.getSharedPreferences("p", 0);
+    }
+
+    public static String urlText(Context c) {
+        String u = prefs(c).getString("url", "");
+        return u.length() == 0 ? "Not set. Tap to paste the URL from deploy.sh" : u.replaceAll("key=.*", "key=****");
+    }
+
+    public static String shizukuText(Context c) {
+        return Ops.shizuku() ? "On (requires the Shizuku app to be running)" : "Off";
+    }
+
+    static void later(final Runnable r) {
+        if (r != null) new Handler(Looper.getMainLooper()).postDelayed(r, 800);
+    }
+
+    public static void setUrl(final Activity a, final Runnable done) {
+        final SharedPreferences p = prefs(a);
+        final EditText e = new EditText(a);
+        e.setText(p.getString("url", ""));
+        e.setHint("https://.../mcp?key=...");
+        new AlertDialog.Builder(a).setTitle("MCP URL").setView(e).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface x, int y) {
+                        p.edit().putString("url", e.getText().toString().trim()).apply();
+                        later(done);
                     }
-                } catch (Exception e) { toast(a, String.valueOf(e.getMessage())); }
+                }).show();
+    }
+
+    public static void toggle(Activity a, Runnable done) {
+        SharedPreferences p = prefs(a);
+        try {
+            Intent i = new Intent(a, McpService.class);
+            if (McpService.on) a.stopService(i);
+            else if (!p.getString("url", "").startsWith("https://")) toast(a, "Set the MCP URL first");
+            else {
+                if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+                if (Build.VERSION.SDK_INT >= 26) Context.class.getMethod("startForegroundService", Intent.class).invoke(a, i);
+                else a.startService(i);
             }
-        }).show();
+        } catch (Exception e) { toast(a, String.valueOf(e.getMessage())); }
+        later(done);
+    }
+
+    public static void shizuku(final Activity a, final Runnable done) {
+        final SharedPreferences p = prefs(a);
+        final boolean v = !Ops.shizuku();
+        p.edit().putBoolean("shizuku", v).apply();
+        if (!v) { later(done); return; }
+        new Thread() {
+            public void run() {
+                String m;
+                try { m = "Shizuku OK: " + new String(Ops.sh("id", null)); }
+                catch (Exception e) { m = "Shizuku failed: " + e.getMessage(); p.edit().putBoolean("shizuku", false).apply(); }
+                final String r = m;
+                new Handler(Looper.getMainLooper()).post(new Runnable() { public void run() { toast(a, r); if (done != null) done.run(); } });
+            }
+        }.start();
+    }
+
+    public static void files(Activity a) {
+        if (Build.VERSION.SDK_INT >= 30) a.startActivity(new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + a.getPackageName())));
+        else if (Build.VERSION.SDK_INT >= 23) a.requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, 2);
     }
 }

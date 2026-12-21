@@ -84,10 +84,11 @@ const TOOLS = [
   tool("apk_read", "Read one file (binary XML is decoded)", { path: { type: "string" } }),
 ];
 
-const DEVICE = [["ls","List a folder or zip","path,entry?"],["read","Read a file or zip entry (binary XML decoded)","path,entry?,base64?"],["write","Create or overwrite a file or zip entry","path,content,entry?,base64?"],["mkdir","Create folder","path"],["delete","Delete file, folder or zip entry","path,entry?"],["copy","Copy; entry extracts from a zip, to+toEntry adds into a zip","path,to,entry?,toEntry?"],["move","Move or rename","path,to"],["zip","Compress to a new zip","path,to"],["unzip","Extract zip","path,to"],["search","Find files by name","path,query"],["apps","List installed apps and APK paths","query?"],["shell","Run a shell command through Shizuku","cmd"],["sign","Sign an APK with the app signing key","path,to"],["open","Open an APK in the app explorer UI","path"],["settings","Set app look: accent 0-7, amoled true/false","accent?,amoled?"]];
+const DEVICE = [["ls","List a folder or zip","path,entry?"],["read","Read a file or zip entry (binary XML decoded); offset/length for big files","path,entry?,base64?,offset?,length?"],["write","Create or overwrite a file or zip entry","path,content,entry?,base64?"],["mkdir","Create folder","path"],["delete","Delete file, folder or zip entry","path,entry?"],["copy","Copy; entry extracts from a zip, to+toEntry adds into a zip","path,to,entry?,toEntry?"],["move","Move or rename","path,to"],["zip","Compress to a new zip","path,to"],["unzip","Extract zip","path,to"],["search","Find files by name","path,query"],["apps","List installed apps and APK paths","query?"],["shell","Run a shell command through Shizuku","cmd"],["sign","Sign an APK with the app signing key","path,to"],["open","Open an APK in the app explorer UI","path"],["stat","File info","path"],["append","Append text to a file or zip entry","path,content,entry?"],["replace","Find and replace text in a file or zip entry","path,find,with?,entry?,regex?"],["grep","Search text in files, folders and zips","path,query,regex?"],["hash","SHA-256 (or algo) of a file or entry","path,algo?,entry?"],["pack","Zip a folder at root level, the APK build step","path,to"],["align","Zip-align an APK","path,to"],["apk_info","Package, version and permissions of an APK","path"],["dex2smali","Disassemble a dex or APK into smali","path,to,dex?"],["smali2dex","Assemble a smali folder into a dex","path,to"],["install","Install an APK through Shizuku","path"],["app","Package actions: info, launch, stop, uninstall, clear, enable, disable","package,action?"],["device","Device, storage and permission status",""],["settings","Set app look: accent 0-7, amoled true/false","accent?,amoled?"]];
 for (const [n, d, spec] of DEVICE) {
-  const keys = spec.split(",");
-  TOOLS.push({ name: "phone_" + n, description: d, inputSchema: { type: "object", properties: Object.fromEntries(keys.map((k) => [k.replace("?", ""), { type: k === "base64?" || k === "amoled?" ? "boolean" : "string" }])), required: keys.filter((k) => !k.endsWith("?")) } });
+  const keys = spec ? spec.split(",") : [];
+  const ty = (k) => ({ "base64?": "boolean", "amoled?": "boolean", "regex?": "boolean", "accent?": "integer", "offset?": "integer", "length?": "integer" })[k] || "string";
+  TOOLS.push({ name: "phone_" + n, description: d, inputSchema: { type: "object", properties: Object.fromEntries(keys.map((k) => [k.replace("?", ""), { type: ty(k) }])), required: keys.filter((k) => !k.endsWith("?")) } });
 }
 
 // Relay between MCP clients and the phone (the phone long-polls).
@@ -144,7 +145,7 @@ export default {
     if (!env.MCP_TOKEN || key !== env.MCP_TOKEN) return new Response("Unauthorized", { status: 401 });
     const relay = () => env.RELAY.get(env.RELAY.idFromName("phone"));
     if (u.pathname !== "/mcp") return relay().fetch(req);
-    if (req.method !== "POST") return new Response(null, { status: 405 });
+    if (req.method !== "POST") return new Response("APK Explorer MCP is online. Connect an MCP client to this URL.");
     let m;
     try { m = await req.json(); } catch { return new Response("Bad JSON", { status: 400 }); }
     if (m.id === undefined) return new Response(null, { status: 202 });

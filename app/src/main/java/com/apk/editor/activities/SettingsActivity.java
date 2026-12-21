@@ -49,8 +49,26 @@ public class SettingsActivity extends BaseActivity {
             Activity activity = this;
             int itemID = mData.get(position).getId();
             switch (itemID) {
+                case 14:
+                    Mcp.files(activity);
+                    return;
+                case 13:
+                    Mcp.shizuku(activity, () -> {
+                        mData.get(position).setDescription(Mcp.shizukuText(activity));
+                        mAdapter.notifyItemChanged(position);
+                    });
+                    return;
+                case 12:
+                    Mcp.toggle(activity, () -> {
+                        mData.get(position).setDescription(Mcp.status());
+                        mAdapter.notifyItemChanged(position);
+                    });
+                    return;
                 case 11:
-                    Mcp.menu(activity);
+                    Mcp.setUrl(activity, () -> {
+                        mData.get(position).setDescription(Mcp.urlText(activity));
+                        mAdapter.notifyItemChanged(position);
+                    });
                     return;
                 case 10:
                     new sSingleChoiceDialog(R.drawable.ic_theme, getString(R.string.a404_amoled), new String[] {"Off", "On"}, Look.amoled(this) ? 1 : 0, this) {
@@ -204,6 +222,11 @@ public class SettingsActivity extends BaseActivity {
         });
         mRecyclerView.setAdapter(mAdapter);
 
+        mData.add(new SettingsItems(getString(R.string.a404_mcp_title)));
+        mData.add(new SettingsItems(R.drawable.ic_open, "MCP URL", Mcp.urlText(this), 11));
+        mData.add(new SettingsItems(R.drawable.ic_start, "MCP service", Mcp.status(), 12));
+        mData.add(new SettingsItems(R.drawable.ic_key, "Shizuku", Mcp.shizukuText(this), 13));
+        mData.add(new SettingsItems(R.drawable.ic_folder, "All files access", "Tap to open the permission screen", 14));
         mData.add(new SettingsItems(getString(R.string.user_interface)));
         mData.add(new SettingsItems(R.drawable.ic_theme, getString(R.string.app_theme), sThemeUtils.getAppTheme(this), 1));
         mData.add(new SettingsItems(R.drawable.ic_theme, getString(R.string.a404_accent), Look.accentName(this), 9));
@@ -218,8 +241,6 @@ public class SettingsActivity extends BaseActivity {
             mData.add(new SettingsItems(R.drawable.ic_installer, getString(R.string.installer_action), AppSettings.getInstallerAction(this), 6));
             mData.add(new SettingsItems(R.drawable.ic_key, getString(R.string.sign_apk_with), AppSettings.getAPKSign(this), 7));
         }
-        mData.add(new SettingsItems(getString(R.string.a404_mcp_title)));
-        mData.add(new SettingsItems(R.drawable.ic_open, getString(R.string.a404_mcp), Mcp.status(), 11));
         mData.add(new SettingsItems(getString(R.string.settings_misc)));
         mData.add(new SettingsItems(R.drawable.ic_delete, getString(R.string.clear_cache), getString(R.string.clear_cache_summary), 8));
 
