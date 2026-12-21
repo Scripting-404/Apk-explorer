@@ -84,10 +84,10 @@ const TOOLS = [
   tool("apk_read", "Read one file (binary XML is decoded)", { path: { type: "string" } }),
 ];
 
-const DEVICE = [["ls","List a folder or zip","path,entry?"],["read","Read a file or zip entry (binary XML decoded)","path,entry?,base64?"],["write","Create or overwrite a file or zip entry","path,content,entry?,base64?"],["mkdir","Create folder","path"],["delete","Delete file, folder or zip entry","path,entry?"],["copy","Copy; entry extracts from a zip, to+toEntry adds into a zip","path,to,entry?,toEntry?"],["move","Move or rename","path,to"],["zip","Compress to a new zip","path,to"],["unzip","Extract zip","path,to"],["search","Find files by name","path,query"],["apps","List installed apps and APK paths","query?"],["shell","Run a shell command through Shizuku","cmd"]];
+const DEVICE = [["ls","List a folder or zip","path,entry?"],["read","Read a file or zip entry (binary XML decoded)","path,entry?,base64?"],["write","Create or overwrite a file or zip entry","path,content,entry?,base64?"],["mkdir","Create folder","path"],["delete","Delete file, folder or zip entry","path,entry?"],["copy","Copy; entry extracts from a zip, to+toEntry adds into a zip","path,to,entry?,toEntry?"],["move","Move or rename","path,to"],["zip","Compress to a new zip","path,to"],["unzip","Extract zip","path,to"],["search","Find files by name","path,query"],["apps","List installed apps and APK paths","query?"],["shell","Run a shell command through Shizuku","cmd"],["sign","Sign an APK with the app signing key","path,to"],["open","Open an APK in the app explorer UI","path"],["settings","Set app look: accent 0-7, amoled true/false","accent?,amoled?"]];
 for (const [n, d, spec] of DEVICE) {
   const keys = spec.split(",");
-  TOOLS.push({ name: "phone_" + n, description: d, inputSchema: { type: "object", properties: Object.fromEntries(keys.map((k) => [k.replace("?", ""), { type: k === "base64?" ? "boolean" : "string" }])), required: keys.filter((k) => !k.endsWith("?")) } });
+  TOOLS.push({ name: "phone_" + n, description: d, inputSchema: { type: "object", properties: Object.fromEntries(keys.map((k) => [k.replace("?", ""), { type: k === "base64?" || k === "amoled?" ? "boolean" : "string" }])), required: keys.filter((k) => !k.endsWith("?")) } });
 }
 
 // Relay between MCP clients and the phone (the phone long-polls).

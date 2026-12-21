@@ -1,0 +1,82 @@
+<resources>
+    <style name="AppTheme" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
+        <item name="windowNoTitle">true</item>
+        <item name="android:textDirection">locale</item>
+        <item name="android:textAlignment">gravity</item>
+        <item name="android:statusBarColor">?android:attr/statusBarColor</item>
+    </style>
+
+    <style name="AppTheme.Title" parent="AppTheme">
+        <item name="android:textSize">25sp</item>
+        <item name="android:gravity">start|center</item>
+        <item name="android:layout_gravity">start|center</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:textIsSelectable">false</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="ThemeOverlay.A404.Cyan" parent="">
+        <item name="colorPrimary">@color/a404_Cyan_p</item>
+        <item name="colorOnPrimary">@color/a404_Cyan_on</item>
+        <item name="colorPrimaryContainer">@color/a404_Cyan_c</item>
+        <item name="colorOnPrimaryContainer">@color/a404_Cyan_oc</item>
+        <item name="colorSecondaryContainer">@color/a404_Cyan_c</item>
+        <item name="colorOnSecondaryContainer">@color/a404_Cyan_oc</item>
+    </style>
+    <style name="ThemeOverlay.A404.Blue" parent="">
+        <item name="colorPrimary">@color/a404_Blue_p</item>
+        <item name="colorOnPrimary">@color/a404_Blue_on</item>
+        <item name="colorPrimaryContainer">@color/a404_Blue_c</item>
+        <item name="colorOnPrimaryContainer">@color/a404_Blue_oc</item>
+        <item name="colorSecondaryContainer">@color/a404_Blue_c</item>
+        <item name="colorOnSecondaryContainer">@color/a404_Blue_oc</item>
+    </style>
+    <style name="ThemeOverlay.A404.Green" parent="">
+        <item name="colorPrimary">@color/a404_Green_p</item>
+        <item name="colorOnPrimary">@color/a404_Green_on</item>
+        <item name="colorPrimaryContainer">@color/a404_Green_c</item>
+        <item name="colorOnPrimaryContainer">@color/a404_Green_oc</item>
+        <item name="colorSecondaryContainer">@color/a404_Green_c</item>
+        <item name="colorOnSecondaryContainer">@color/a404_Green_oc</item>
+    </style>
+    <style name="ThemeOverlay.A404.Orange" parent="">
+        <item name="colorPrimary">@color/a404_Orange_p</item>
+        <item name="colorOnPrimary">@color/a404_Orange_on</item>
+        <item name="colorPrimaryContainer">@color/a404_Orange_c</item>
+        <item name="colorOnPrimaryContainer">@color/a404_Orange_oc</item>
+        <item name="colorSecondaryContainer">@color/a404_Orange_c</item>
+        <item name="colorOnSecondaryContainer">@color/a404_Orange_oc</item>
+    </style>
+    <style name="ThemeOverlay.A404.Pink" parent="">
+        <item name="colorPrimary">@color/a404_Pink_p</item>
+        <item name="colorOnPrimary">@color/a404_Pink_on</item>
+        <item name="colorPrimaryContainer">@color/a404_Pink_c</item>
+        <item name="colorOnPrimaryContainer">@color/a404_Pink_oc</item>
+        <item name="colorSecondaryContainer">@color/a404_Pink_c</item>
+        <item name="colorOnSecondaryContainer">@color/a404_Pink_oc</item>
+    </style>
+    <style name="ThemeOverlay.A404.Purple" parent="">
+        <item name="colorPrimary">@color/a404_Purple_p</item>
+        <item name="colorOnPrimary">@color/a404_Purple_on</item>
+        <item name="colorPrimaryContainer">@color/a404_Purple_c</item>
+        <item name="colorOnPrimaryContainer">@color/a404_Purple_oc</item>
+        <item name="colorSecondaryContainer">@color/a404_Purple_c</item>
+        <item name="colorOnSecondaryContainer">@color/a404_Purple_oc</item>
+    </style>
+    <style name="ThemeOverlay.A404.Red" parent="">
+        <item name="colorPrimary">@color/a404_Red_p</item>
+        <item name="colorOnPrimary">@color/a404_Red_on</item>
+        <item name="colorPrimaryContainer">@color/a404_Red_c</item>
+        <item name="colorOnPrimaryContainer">@color/a404_Red_oc</item>
+        <item name="colorSecondaryContainer">@color/a404_Red_c</item>
+        <item name="colorOnSecondaryContainer">@color/a404_Red_oc</item>
+    </style>
+    <style name="ThemeOverlay.A404.Amoled" parent="">
+        <item name="android:colorBackground">#000000</item>
+        <item name="colorSurface">#000000</item>
+        <item name="colorSurfaceContainerLowest">#000000</item>
+        <item name="colorSurfaceContainerLow">#0A0A0A</item>
+        <item name="colorSurfaceContainer">#101010</item>
+        <item name="colorSurfaceContainerHigh">#161616</item>
+        <item name="colorSurfaceContainerHighest">#1C1C1C</item>
+    </style>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="a404_Cyan_p">#258F9D</color>
+    <color name="a404_Cyan_on">#FFFFFF</color>
+    <color name="a404_Cyan_c">#C6F4FA</color>
+    <color name="a404_Cyan_oc">#0B3B41</color>
+    <color name="a404_Blue_p">#25539D</color>
+    <color name="a404_Blue_on">#FFFFFF</color>
+    <color name="a404_Blue_c">#C6DAFA</color>
+    <color name="a404_Blue_oc">#0B2041</color>
+    <color name="a404_Green_p">#259D51</color>
+    <color name="a404_Green_on">#FFFFFF</color>
+    <color name="a404_Green_c">#C6FAD9</color>
+    <color name="a404_Green_oc">#0B411F</color>
+    <color name="a404_Orange_p">#9D5D25</color>
+    <color name="a404_Orange_on">#FFFFFF</color>
+    <color name="a404_Orange_c">#FADFC6</color>
+    <color name="a404_Orange_oc">#41240B</color>
+    <color name="a404_Pink_p">#9D2561</color>
+    <color name="a404_Pink_on">#FFFFFF</color>
+    <color name="a404_Pink_c">#FAC6E0</color>
+    <color name="a404_Pink_oc">#410B26</color>
+    <color name="a404_Purple_p">#61259D</color>
+    <color name="a404_Purple_on">#FFFFFF</color>
+    <color name="a404_Purple_c">#E0C6FA</color>
+    <color name="a404_Purple_oc">#260B41</color>
+    <color name="a404_Red_p">#9D2925</color>
+    <color name="a404_Red_on">#FFFFFF</color>
+    <color name="a404_Red_c">#FAC8C6</color>
+    <color name="a404_Red_oc">#410D0B</color>
+</resources>
