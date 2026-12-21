@@ -1,0 +1,60 @@
+package x;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import com.scripting404.apkexplorer.R;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.*;
+
+public class McpService extends Service {
+  static volatile boolean on,busy; static volatile int seq; static volatile long when;
+  static volatile String title="",body="",path="",status="Stopped";
+  PowerManager.WakeLock lock; Thread worker;
+  public IBinder onBind(Intent i){return null;}
+  public int onStartCommand(Intent i,int f,int id){
+    if(i!=null&&"stop".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
+    Ops.ctx=getApplicationContext();
+    Notification.Builder n=new Notification.Builder(this).setSmallIcon(R.drawable.ic).setContentTitle("MCP is active").setContentText("AI can access files on this phone").setOngoing(true)
+      .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Main.class),0x04000000))
+      .addAction(0,"Stop",PendingIntent.getService(this,1,new Intent(this,McpService.class).setAction("stop"),0x04000000));
+    if(Build.VERSION.SDK_INT>=26)try{
+      Class<?> c=Class.forName("android.app.NotificationChannel");
+      Object ch=c.getConstructor(String.class,CharSequence.class,int.class).newInstance("mcp","MCP",2);
+      NotificationManager.class.getMethod("createNotificationChannel",c).invoke(getSystemService(NOTIFICATION_SERVICE),ch);
+      Notification.Builder.class.getMethod("setChannelId",String.class).invoke(n,"mcp");
+    }catch(Exception e){}
+    startForeground(1,n.build());
+    if(worker==null){
+      lock=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"apkx:mcp");lock.acquire();
+      on=true;worker=new Thread(){public void run(){loop();}};worker.start();
+    }
+    return START_STICKY;
+  }
+  void loop(){
+    String url=getSharedPreferences("p",0).getString("url","");
+    while(on&&worker==Thread.currentThread()){
+      try{
+        String job=http(url.replace("/mcp?","/poll?"),null);status="Connected";
+        if(job.length()==0||!on)continue;
+        JSONObject j=new JSONObject(job),a=j.getJSONObject("args"),r=new JSONObject().put("id",j.getString("id"));
+        String op=j.getString("name").substring(6);
+        path=a.optString("path");title=op.toUpperCase()+"  "+path+" "+a.optString("entry");
+        body=op.equals("write")?a.optString("content"):a.toString(2);busy=true;seq++;
+        try{
+          String out=Ops.run(op,a);if(out.length()>60000)out=out.substring(0,60000)+"\n(truncated)";
+          if(!op.equals("write"))body=out;r.put("text",out);
+        }catch(Exception e){body="Error: "+e.getMessage();r.put("text",String.valueOf(e.getMessage())).put("error",true);}
+        busy=false;when=System.currentTimeMillis();seq++;
+        http(url.replace("/mcp?","/result?"),r.toString());
+      }catch(Exception e){status="Error: "+e.getMessage();busy=false;try{Thread.sleep(5000);}catch(InterruptedException x){}}
+    }
+  }
+  static String http(String u,String post)throws Exception{
+    HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(40000);
+    if(post!=null){c.setDoOutput(true);c.setRequestMethod("POST");OutputStream o=c.getOutputStream();o.write(post.getBytes("UTF-8"));o.close();}
+    if(c.getResponseCode()>=400)throw new IOException("HTTP "+c.getResponseCode());
+    return new String(Ops.bytes(c.getInputStream()),"UTF-8");
+  }
+  public void onDestroy(){on=false;worker=null;status="Stopped";if(lock!=null&&lock.isHeld())lock.release();}
+}
