@@ -93,12 +93,13 @@ for (const [n, d, spec] of DEVICE) {
 
 // Relay between MCP clients and the phone (the phone long-polls).
 export class Relay {
-  constructor() { this.queue = []; this.idle = []; this.pending = new Map(); this.seen = 0; }
+  constructor() { this.queue = []; this.idle = []; this.pending = new Map(); this.auth = new Map(); this.seen = 0; }
   wait(ms, register) {
     return new Promise((resolve) => { const t = setTimeout(() => resolve(null), ms); register((v) => { clearTimeout(t); resolve(v); }); });
   }
+  push(job) { const w = this.idle.shift(); if (w) w(job); else this.queue.push(job); }
   async fetch(req) {
-    const path = new URL(req.url).pathname;
+    const url = new URL(req.url), path = url.pathname;
     if (path === "/poll") {
       this.seen = Date.now();
       let done;
@@ -106,13 +107,29 @@ export class Relay {
       this.idle = this.idle.filter((f) => f !== done);
       return job ? Response.json(job) : new Response(null, { status: 204 });
     }
+    if (path === "/auth/status") {
+      const id = url.searchParams.get("id") || "", r = this.auth.get(id);
+      if (!r || Date.now() - r.t > 180000) { this.auth.delete(id); return Response.json({ state: "expired" }); }
+      if (r.state !== "pending") this.auth.delete(id);
+      return Response.json({ state: r.state, rec: r.state === "approved" ? r : undefined });
+    }
     const body = await req.json();
-    if (path === "/result") { this.pending.get(body.id)?.(body); return new Response("ok"); }
+    if (path === "/auth/new") {
+      if (Date.now() - this.seen > 40000) return Response.json({ offline: true });
+      const id = crypto.randomUUID(), code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
+      this.auth.set(id, { state: "pending", t: Date.now(), ...body });
+      this.push({ id, name: "auth", client: body.client, code });
+      return Response.json({ id, code });
+    }
+    if (path === "/result") {
+      if (body.auth) { const r = this.auth.get(body.id); if (r) r.state = body.approved ? "approved" : "denied"; }
+      else this.pending.get(body.id)?.(body);
+      return new Response("ok");
+    }
     if (!this.pending.size && Date.now() - this.seen > 40000) return Response.json({ error: true, text: "Phone is offline. Start MCP in the app." });
     const id = crypto.randomUUID(), job = { id, ...body };
     const result = this.wait(90000, (f) => this.pending.set(id, f));
-    const w = this.idle.shift();
-    if (w) w(job); else this.queue.push(job);
+    this.push(job);
     const r = await result;
     this.pending.delete(id);
     this.queue = this.queue.filter((j) => j.id !== id);
@@ -137,30 +154,147 @@ async function run(name, a) {
   return JSON.stringify({ size: z.size, files: names.length, dex: names.filter((n) => n.endsWith(".dex")), abis }, null, 2) + "\n\n" + axml(await z.file("AndroidManifest.xml")).slice(0, 40000);
 }
 
+const RO = new Set(["apk_overview", "apk_list", "apk_read", "phone_ls", "phone_stat", "phone_read", "phone_grep", "phone_hash", "phone_search", "phone_apps", "phone_apk_info", "phone_device"]);
+for (const t of TOOLS) t.annotations = { title: t.name, readOnlyHint: RO.has(t.name), destructiveHint: !RO.has(t.name), openWorldHint: !t.name.startsWith("phone_") };
+
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id" };
+const withCors = (r) => { const o = new Response(r.body, r); for (const k in CORS) o.headers.set(k, CORS[k]); return o; };
+const te = new TextEncoder();
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+async function hmac(env, data) {
+  const k = await crypto.subtle.importKey("raw", te.encode("oauth:" + env.MCP_TOKEN), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64u(await crypto.subtle.sign("HMAC", k, te.encode(data)));
+}
+const sign = async (env, o) => { const p = b64u(te.encode(JSON.stringify(o))); return p + "." + (await hmac(env, p)); };
+async function verify(env, t) {
+  const [p, s] = String(t || "").split(".");
+  if (!p || !s) return null;
+  const good = await hmac(env, p);
+  let d = good.length ^ s.length;
+  for (let i = 0; i < good.length; i++) d |= good.charCodeAt(i) ^ (s.charCodeAt(i) || 0);
+  if (d) return null;
+  try { const o = JSON.parse(new TextDecoder().decode(unb64u(p))); return o.exp > Date.now() / 1000 ? o : null; } catch { return null; }
+}
+function okRedirect(x) {
+  try {
+    const u = new URL(x);
+    if (["javascript:", "data:", "vbscript:", "file:", "blob:", "about:"].includes(u.protocol)) return false;
+    return u.protocol !== "http:" || ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  } catch { return false; }
+}
+async function getClient(env, cid) {
+  try {
+    if (String(cid).startsWith("https://")) {
+      const r = await fetch(cid, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(4000) });
+      const d = await r.json();
+      if (!r.ok || d.client_id !== cid || !Array.isArray(d.redirect_uris)) return null;
+      return { name: String(d.client_name || cid).slice(0, 80), ru: d.redirect_uris };
+    }
+    const o = await verify(env, cid);
+    return o && { name: o.cn, ru: o.ru };
+  } catch { return null; }
+}
+const html = (title, body, status = 200, script = "") => new Response(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>${esc(title)}</title><body style="font-family:system-ui;background:#0f172a;color:#e2e8f0;max-width:420px;margin:12vh auto;padding:0 20px;text-align:center"><h2 style="color:#22d3ee">${esc(title)}</h2>${body}<script>${script}</script>`, { status, headers: { "Content-Type": "text/html;charset=utf-8", "Cache-Control": "no-store" } });
+
+async function oauth(req, env, u, relay) {
+  const o = u.origin, p = u.pathname;
+  if (p.startsWith("/.well-known/oauth-protected-resource")) return Response.json({ resource: o + "/mcp", authorization_servers: [o], bearer_methods_supported: ["header"], scopes_supported: ["mcp"] });
+  if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return Response.json({ issuer: o, authorization_endpoint: o + "/authorize", token_endpoint: o + "/token", registration_endpoint: o + "/register", response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"], scopes_supported: ["mcp"], client_id_metadata_document_supported: true });
+  if (p === "/register" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const ru = Array.isArray(b.redirect_uris) ? b.redirect_uris : [];
+    if (!ru.length || !ru.every(okRedirect)) return Response.json({ error: "invalid_redirect_uri" }, { status: 400 });
+    const name = String(b.client_name || "AI client").slice(0, 80);
+    const client_id = await sign(env, { cn: name, ru, exp: Date.now() / 1000 + 3.2e8 });
+    return Response.json({ client_id, client_name: name, redirect_uris: ru, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", client_id_issued_at: Math.floor(Date.now() / 1000) }, { status: 201 });
+  }
+  if (p === "/authorize") {
+    const q = u.searchParams, c = await getClient(env, q.get("client_id"));
+    if (!c || !c.ru.includes(q.get("redirect_uri"))) return html("Invalid request", "<p>Unknown client or redirect address.</p>", 400);
+    if (!q.get("code_challenge") || q.get("code_challenge_method") !== "S256" || q.get("response_type") !== "code") return html("Invalid request", "<p>PKCE (S256) is required.</p>", 400);
+    const r = await (await relay().fetch("https://relay/auth/new", { method: "POST", body: JSON.stringify({ client: c.name, cid: q.get("client_id"), ru: q.get("redirect_uri"), ch: q.get("code_challenge"), st: q.get("state") || "" }) })).json();
+    if (r.offline) return html("Phone is offline", "<p>Open APK Explorer 404, go to Settings, MCP, start the MCP service, then reload this page.</p>", 503);
+    return html("Allow " + c.name + "?", `<p>Approve this connection on your phone.</p><p>Code shown on the phone must be</p><p id=c style="font-size:48px;letter-spacing:8px;color:#fff">${esc(r.code)}</p><p id=s>Waiting for approval…</p>`, 200,
+      `const id=${JSON.stringify(r.id)};const t=setInterval(async()=>{try{const r=await(await fetch("/authorize/poll?id="+id)).json();if(r.state==="approved"){clearInterval(t);document.getElementById("s").textContent="Approved. Returning…";location.href=r.redirect}else if(r.state!=="pending"){clearInterval(t);document.getElementById("s").textContent=r.state==="denied"?"Denied on the phone.":"Request expired. Close this page and try again."}}catch(e){}},2000)`);
+  }
+  if (p === "/authorize/poll") {
+    const s = await (await relay().fetch("https://relay/auth/status?id=" + encodeURIComponent(u.searchParams.get("id") || ""))).json();
+    if (s.state !== "approved") return Response.json({ state: s.state });
+    const code = await sign(env, { t: "c", cid: s.rec.cid, ru: s.rec.ru, ch: s.rec.ch, exp: Date.now() / 1000 + 120 });
+    const to = new URL(s.rec.ru);
+    to.searchParams.set("code", code);
+    if (s.rec.st) to.searchParams.set("state", s.rec.st);
+    return Response.json({ state: "approved", redirect: to.toString() });
+  }
+  if (p === "/token" && req.method === "POST") {
+    const ct = req.headers.get("content-type") || "";
+    const b = ct.includes("json") ? await req.json().catch(() => ({})) : Object.fromEntries(new URLSearchParams(await req.text()));
+    const err = (e, d) => Response.json({ error: e, error_description: d }, { status: 400 });
+    const now = Date.now() / 1000;
+    const issue = async (cid) => Response.json({ access_token: await sign(env, { t: "a", cid, exp: now + 28800 }), token_type: "Bearer", expires_in: 28800, refresh_token: await sign(env, { t: "r", cid, exp: now + 15552000 }), scope: "mcp" });
+    if (b.grant_type === "authorization_code") {
+      const c = await verify(env, b.code);
+      if (!c || c.t !== "c" || c.cid !== b.client_id || c.ru !== b.redirect_uri) return err("invalid_grant", "Bad or expired code");
+      if (!b.code_verifier || b64u(await crypto.subtle.digest("SHA-256", te.encode(b.code_verifier))) !== c.ch) return err("invalid_grant", "PKCE verification failed");
+      return issue(c.cid);
+    }
+    if (b.grant_type === "refresh_token") {
+      const r = await verify(env, b.refresh_token);
+      return r && r.t === "r" ? issue(r.cid) : err("invalid_grant", "Bad refresh token");
+    }
+    return err("unsupported_grant_type", "Use authorization_code or refresh_token");
+  }
+  return null;
+}
+
+async function rpc(m, env, relay) {
+  if (m.id === undefined || m.id === null && !m.method) return null;
+  if (m.id === undefined) return null;
+  const ok = (result) => ({ jsonrpc: "2.0", id: m.id, result });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "apk-explorer-404", title: "APK Explorer 404", version: "2.0.0" }, instructions: "Controls files, zips, APKs and apps on the user's Android phone. phone_* tools need the phone app running with MCP started." });
+  if (m.method === "ping") return ok({});
+  if (m.method === "tools/list") return ok({ tools: TOOLS });
+  if (m.method === "tools/call") {
+    const name = m.params?.name || "";
+    if (name.startsWith("phone_")) {
+      const r = await (await relay().fetch("https://relay/call", { method: "POST", body: JSON.stringify({ name, args: m.params.arguments || {} }) })).json();
+      return ok({ content: [{ type: "text", text: String(r.text ?? "") }], isError: !!r.error });
+    }
+    try { return ok({ content: [{ type: "text", text: await run(name, m.params.arguments || {}) }] }); }
+    catch (e) { return ok({ content: [{ type: "text", text: e.message }], isError: true }); }
+  }
+  return { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } };
+}
+
+async function route(req, env) {
+  const u = new URL(req.url), relay = () => env.RELAY.get(env.RELAY.idFromName("phone"));
+  const bearer = (req.headers.get("authorization") || "").replace(/^Bearer /i, "");
+  if (u.pathname === "/poll" || u.pathname === "/result") {
+    if (!env.MCP_TOKEN || (u.searchParams.get("key") || bearer) !== env.MCP_TOKEN) return new Response("Unauthorized", { status: 401 });
+    return relay().fetch(req);
+  }
+  const o = await oauth(req, env, u, relay);
+  if (o) return o;
+  if (u.pathname !== "/mcp") return new Response("APK Explorer 404 MCP. Add " + u.origin + "/mcp as a connector in your AI app.");
+  const owner = env.MCP_TOKEN && (u.searchParams.get("key") || bearer) === env.MCP_TOKEN;
+  const t = owner ? null : await verify(env, bearer);
+  if (!owner && !(t && t.t === "a")) return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": `Bearer resource_metadata="${u.origin}/.well-known/oauth-protected-resource"` } });
+  if (req.method === "GET") return (req.headers.get("accept") || "").includes("text/event-stream") ? new Response(null, { status: 405, headers: { Allow: "POST" } }) : new Response("APK Explorer MCP is online. Connect an MCP client to this URL.");
+  if (req.method === "DELETE") return new Response(null, { status: 200 });
+  if (req.method !== "POST") return new Response(null, { status: 405 });
+  let m;
+  try { m = await req.json(); } catch { return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 }); }
+  const batch = Array.isArray(m);
+  const out = (await Promise.all((batch ? m : [m]).map((x) => rpc(x, env, relay)))).filter(Boolean);
+  return out.length ? Response.json(batch ? out : out[0]) : new Response(null, { status: 202 });
+}
+
 export default {
   async fetch(req, env) {
-    const u = new URL(req.url);
-    if (!["/mcp", "/poll", "/result"].includes(u.pathname)) return new Response("APK Explorer MCP: POST /mcp");
-    const key = u.searchParams.get("key") || req.headers.get("authorization")?.replace("Bearer ", "");
-    if (!env.MCP_TOKEN || key !== env.MCP_TOKEN) return new Response("Unauthorized", { status: 401 });
-    const relay = () => env.RELAY.get(env.RELAY.idFromName("phone"));
-    if (u.pathname !== "/mcp") return relay().fetch(req);
-    if (req.method !== "POST") return new Response("APK Explorer MCP is online. Connect an MCP client to this URL.");
-    let m;
-    try { m = await req.json(); } catch { return new Response("Bad JSON", { status: 400 }); }
-    if (m.id === undefined) return new Response(null, { status: 202 });
-    const ok = (result) => Response.json({ jsonrpc: "2.0", id: m.id, result });
-    if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "apk-explorer", version: "1.0.0" } });
-    if (m.method === "ping") return ok({});
-    if (m.method === "tools/list") return ok({ tools: TOOLS });
-    if (m.method === "tools/call") {
-      if (m.params.name.startsWith("phone_")) {
-        const r = await (await relay().fetch("https://relay/call", { method: "POST", body: JSON.stringify({ name: m.params.name, args: m.params.arguments || {} }) })).json();
-        return ok({ content: [{ type: "text", text: r.text }], isError: !!r.error });
-      }
-      try { return ok({ content: [{ type: "text", text: await run(m.params.name, m.params.arguments || {}) }] }); }
-      catch (e) { return ok({ content: [{ type: "text", text: e.message }], isError: true }); }
-    }
-    return Response.json({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+    if (req.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
+    try { return withCors(await route(req, env)); }
+    catch (e) { return withCors(new Response("Server error: " + e.message, { status: 500 })); }
   },
 };

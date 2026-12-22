@@ -8,12 +8,14 @@ import java.net.*;
 
 public class McpService extends Service {
   static volatile boolean on,busy; static volatile int seq; static volatile long when;
+  static volatile String authId="",authClient="",authCode="";
   static volatile String title="",body="",path="",status="Stopped";
   PowerManager.WakeLock lock; Thread worker;
   public IBinder onBind(Intent i){return null;}
   public int onStartCommand(Intent i,int f,int id){
     if(i!=null&&"stop".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
     Ops.ctx=getApplicationContext();
+    if(i!=null&&("allow".equals(i.getAction())||"deny".equals(i.getAction()))){answer(i.getStringExtra("id"),"allow".equals(i.getAction()));return START_STICKY;}
     Notification.Builder n=new Notification.Builder(this).setSmallIcon(getApplicationInfo().icon).setContentTitle("MCP is active").setContentText("AI can access files on this phone").setOngoing(true)
       .setContentIntent(PendingIntent.getActivity(this,0,getPackageManager().getLaunchIntentForPackage(getPackageName()),0x04000000))
       .addAction(0,"Stop",PendingIntent.getService(this,1,new Intent(this,McpService.class).setAction("stop"),0x04000000));
@@ -38,7 +40,9 @@ public class McpService extends Service {
       try{
         String job=http(url.replace("/mcp?","/poll?"),null);status="Connected";
         if(job.length()==0||!on)continue;
-        JSONObject j=new JSONObject(job),a=j.getJSONObject("args"),r=new JSONObject().put("id",j.getString("id"));
+        JSONObject j=new JSONObject(job);
+        if("auth".equals(j.getString("name"))){auth(j);continue;}
+        JSONObject a=j.getJSONObject("args"),r=new JSONObject().put("id",j.getString("id"));
         String op=j.getString("name").substring(6);
         path=a.optString("path");title=op.toUpperCase()+"  "+path+" "+a.optString("entry");
         body=op.equals("write")?a.optString("content"):a.toString(2);busy=true;seq++;
@@ -50,6 +54,31 @@ public class McpService extends Service {
         http(url.replace("/mcp?","/result?"),r.toString());
       }catch(Exception e){status="Error: "+e.getMessage();busy=false;try{Thread.sleep(5000);}catch(InterruptedException x){}}
     }
+  }
+  void chan(String id,String name,int imp){
+    if(Build.VERSION.SDK_INT<26)return;
+    try{Class<?> c=Class.forName("android.app.NotificationChannel");
+      Object ch=c.getConstructor(String.class,CharSequence.class,int.class).newInstance(id,name,imp);
+      NotificationManager.class.getMethod("createNotificationChannel",c).invoke(getSystemService(NOTIFICATION_SERVICE),ch);}catch(Exception e){}
+  }
+  void auth(JSONObject j){
+    authId=j.optString("id");authClient=j.optString("client","An AI app");authCode=j.optString("code");
+    chan("mcp_auth","MCP connection requests",4);
+    Notification.Builder n=new Notification.Builder(this).setSmallIcon(getApplicationInfo().icon).setContentTitle("Allow "+authClient+"?")
+      .setContentText("Code "+authCode+" must match the web page").setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
+      .setContentIntent(PendingIntent.getActivity(this,0,getPackageManager().getLaunchIntentForPackage(getPackageName()),0x04000000))
+      .addAction(0,"Allow",PendingIntent.getService(this,2,new Intent(this,McpService.class).setAction("allow").putExtra("id",authId),0x0c000000))
+      .addAction(0,"Deny",PendingIntent.getService(this,3,new Intent(this,McpService.class).setAction("deny").putExtra("id",authId),0x0c000000));
+    if(Build.VERSION.SDK_INT>=26)try{Notification.Builder.class.getMethod("setChannelId",String.class).invoke(n,"mcp_auth");}catch(Exception e){}
+    ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(2,n.build());
+  }
+  static void answer(final String id,final boolean ok){
+    authId="";
+    try{((NotificationManager)Ops.ctx.getSystemService(NOTIFICATION_SERVICE)).cancel(2);}catch(Exception e){}
+    new Thread(){public void run(){try{
+      String url=Ops.ctx.getSharedPreferences("p",0).getString("url","");
+      http(url.replace("/mcp?","/result?"),new JSONObject().put("id",id).put("auth",true).put("approved",ok).toString());
+    }catch(Exception e){}}}.start();
   }
   static String http(String u,String post)throws Exception{
     HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(40000);

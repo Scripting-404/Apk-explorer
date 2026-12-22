@@ -69,3 +69,10 @@ Please help me to translate this application via [POEditor](https://poeditor.com
 A fork of [APK Explorer & Editor](https://github.com/apk-editor/APK-Explorer-Editor) by Sunil Paul Mathew and contributors, licensed GPL-3.0 (see LICENSE and Credits.md). This fork keeps that license.
 
 Changes: new name, icon and package (`com.scripting404.apkexplorer`); accent colors and AMOLED black in Settings; an MCP server in Settings so an AI client can read and write files, edit zips and APKs, sign, and run shell commands through Shizuku, with a live view of what it does (`mcp/` holds the Cloudflare Worker; deploy with `bash mcp/deploy.sh`).
+
+## Connecting AI clients
+Run `bash mcp/deploy.sh`. It prints two URLs:
+- **Phone app URL** (with `?key=`): paste into Settings, MCP URL, then start the MCP service.
+- **AI connector URL** (`.../mcp`, no key): add it as a remote MCP / custom connector in Claude, Gemini, ChatGPT or any MCP client. The client opens an approval page showing a 4-digit code; tap **Allow** on the phone (notification or in-app dialog) after checking the code matches.
+
+The worker implements OAuth 2.1 (discovery, Dynamic Client Registration, PKCE S256, refresh tokens) over Streamable HTTP. Access tokens last 8 hours, refresh tokens 180 days. Delete `~/.apkx_token` and redeploy to revoke every connection.

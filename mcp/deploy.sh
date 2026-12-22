@@ -22,4 +22,5 @@ R=$(up "$META,\"migrations\":{\"new_tag\":\"v1\",\"new_sqlite_classes\":[\"Relay
 echo "$R" | grep -q '"success": *true' || R=$(up "$META}")
 echo "$R" | grep -q '"success": *true' || { echo "$R"; exit 1; }
 curl -sS -X POST "$API/scripts/$NAME/subdomain" -H "$AUTH" -H "Content-Type: application/json" -d '{"enabled":true}' >/dev/null
-echo "MCP URL: https://$NAME.$SUB.workers.dev/mcp?key=$TOKEN"
+echo "Phone app URL (Settings > MCP URL): https://$NAME.$SUB.workers.dev/mcp?key=$TOKEN"
+echo "AI connector URL (Claude, Gemini, ChatGPT...): https://$NAME.$SUB.workers.dev/mcp"

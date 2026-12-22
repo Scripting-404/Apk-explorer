@@ -13,7 +13,7 @@ import java.lang.ref.WeakReference;
 /** In-app controls and live view for the MCP service. */
 public class Mcp {
     public static volatile String pendingOpen;
-    static AlertDialog live;
+    static AlertDialog live, authDlg;
     static int shown = -1;
     static WeakReference<Activity> top = new WeakReference<Activity>(null);
 
@@ -29,6 +29,7 @@ public class Mcp {
     }
 
     public static void dismiss() {
+        if (authDlg != null) authDlg.dismiss();
         if (live != null) live.dismiss();
         live = null;
         shown = -1;
@@ -37,6 +38,15 @@ public class Mcp {
     /** Runs on the UI thread while an activity is in front. */
     public static void tick(final Activity a) {
         top = new WeakReference<Activity>(a);
+        if (McpService.authId.length() > 0) {
+            if (authDlg == null || !authDlg.isShowing()) {
+                final String id = McpService.authId;
+                authDlg = new AlertDialog.Builder(a).setTitle("Allow connection?").setCancelable(false)
+                        .setMessage(McpService.authClient + " wants to use this phone through MCP.\n\nCode: " + McpService.authCode + "\nIt must match the code on the web page.")
+                        .setPositiveButton("Allow", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { McpService.answer(id, true); } })
+                        .setNegativeButton("Deny", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { McpService.answer(id, false); } }).show();
+            }
+        } else if (authDlg != null && authDlg.isShowing()) authDlg.dismiss();
         String p = pendingOpen;
         if (p != null && p.toLowerCase().matches(".*\\.(apk|apks|xapk|zip)")) {
             pendingOpen = null;
