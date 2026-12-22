@@ -73,6 +73,13 @@ Changes: new name, icon and package (`com.scripting404.apkexplorer`); accent col
 ## Connecting AI clients
 Run `bash mcp/deploy.sh`. It prints two URLs:
 - **Phone app URL** (with `?key=`): paste into Settings, MCP URL, then start the MCP service.
-- **AI connector URL** (`.../mcp`, no key): add it as a remote MCP / custom connector in Claude, Gemini, ChatGPT or any MCP client. The client opens an approval page showing a 4-digit code; tap **Allow** on the phone (notification or in-app dialog) after checking the code matches.
+- **AI connector URL** (`.../mcp`, no key): add it as a remote MCP / custom connector in Claude, Gemini, ChatGPT or any MCP client. The client opens a page asking for a 6-digit code. The code appears as a notification on the phone (and in the app); type it on the page and press Enter. Five wrong codes lock the request, and **Deny** in the notification cancels it.
 
 The worker implements OAuth 2.1 (discovery, Dynamic Client Registration, PKCE S256, refresh tokens) over Streamable HTTP. Access tokens last 8 hours, refresh tokens 180 days. Delete `~/.apkx_token` and redeploy to revoke every connection.
+
+## Scanning tools (phone_scan_*, phone_lib_*)
+`src` is a phone path, an https URL (read with HTTP ranges, nothing is saved) or `app:com.package`.
+- `scan_apk`: one-call report (manifest, risks, libraries, native libs, packages, obfuscation hint)
+- `scan_manifest`, `scan_libs`, `scan_secrets` (URLs, IPs, API keys, tokens)
+- `scan_dex`: Java-like class outlines straight from DEX (`filter` = package or class)
+- `lib_search`, `lib_info`, `lib_source`: look up a Maven library and read its source code without downloading it

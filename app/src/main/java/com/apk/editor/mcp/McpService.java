@@ -8,6 +8,7 @@ import java.net.*;
 
 public class McpService extends Service {
   static volatile boolean on,busy; static volatile int seq; static volatile long when;
+  static volatile long authWhen;
   static volatile String authId="",authClient="",authCode="";
   static volatile String title="",body="",path="",status="Stopped";
   PowerManager.WakeLock lock; Thread worker;
@@ -44,7 +45,7 @@ public class McpService extends Service {
         if("auth".equals(j.getString("name"))){auth(j);continue;}
         JSONObject a=j.getJSONObject("args"),r=new JSONObject().put("id",j.getString("id"));
         String op=j.getString("name").substring(6);
-        path=a.optString("path");title=op.toUpperCase()+"  "+path+" "+a.optString("entry");
+        path=a.optString("path");title=op.toUpperCase()+"  "+(path.length()>0?path:a.optString("src",a.optString("coord",a.optString("query"))))+" "+a.optString("entry");
         body=op.equals("write")?a.optString("content"):a.toString(2);busy=true;seq++;
         try{
           String out=Ops.run(op,a);if(out.length()>60000)out=out.substring(0,60000)+"\n(truncated)";
@@ -62,12 +63,11 @@ public class McpService extends Service {
       NotificationManager.class.getMethod("createNotificationChannel",c).invoke(getSystemService(NOTIFICATION_SERVICE),ch);}catch(Exception e){}
   }
   void auth(JSONObject j){
-    authId=j.optString("id");authClient=j.optString("client","An AI app");authCode=j.optString("code");
+    authWhen=System.currentTimeMillis();authId=j.optString("id");authClient=j.optString("client","An AI app");authCode=j.optString("code");
     chan("mcp_auth","MCP connection requests",4);
-    Notification.Builder n=new Notification.Builder(this).setSmallIcon(getApplicationInfo().icon).setContentTitle("Allow "+authClient+"?")
-      .setContentText("Code "+authCode+" must match the web page").setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
+    Notification.Builder n=new Notification.Builder(this).setSmallIcon(getApplicationInfo().icon).setContentTitle("Connection code: "+authCode).setVisibility(Notification.VISIBILITY_PRIVATE)
+      .setContentText("Type it on the page where "+authClient+" asked to connect. Deny if it was not you.").setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
       .setContentIntent(PendingIntent.getActivity(this,0,getPackageManager().getLaunchIntentForPackage(getPackageName()),0x04000000))
-      .addAction(0,"Allow",PendingIntent.getService(this,2,new Intent(this,McpService.class).setAction("allow").putExtra("id",authId),0x0c000000))
       .addAction(0,"Deny",PendingIntent.getService(this,3,new Intent(this,McpService.class).setAction("deny").putExtra("id",authId),0x0c000000));
     if(Build.VERSION.SDK_INT>=26)try{Notification.Builder.class.getMethod("setChannelId",String.class).invoke(n,"mcp_auth");}catch(Exception e){}
     ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(2,n.build());

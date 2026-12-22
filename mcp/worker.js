@@ -84,10 +84,10 @@ const TOOLS = [
   tool("apk_read", "Read one file (binary XML is decoded)", { path: { type: "string" } }),
 ];
 
-const DEVICE = [["ls","List a folder or zip","path,entry?"],["read","Read a file or zip entry (binary XML decoded); offset/length for big files","path,entry?,base64?,offset?,length?"],["write","Create or overwrite a file or zip entry","path,content,entry?,base64?"],["mkdir","Create folder","path"],["delete","Delete file, folder or zip entry","path,entry?"],["copy","Copy; entry extracts from a zip, to+toEntry adds into a zip","path,to,entry?,toEntry?"],["move","Move or rename","path,to"],["zip","Compress to a new zip","path,to"],["unzip","Extract zip","path,to"],["search","Find files by name","path,query"],["apps","List installed apps and APK paths","query?"],["shell","Run a shell command through Shizuku","cmd"],["sign","Sign an APK with the app signing key","path,to"],["open","Open an APK in the app explorer UI","path"],["stat","File info","path"],["append","Append text to a file or zip entry","path,content,entry?"],["replace","Find and replace text in a file or zip entry","path,find,with?,entry?,regex?"],["grep","Search text in files, folders and zips","path,query,regex?"],["hash","SHA-256 (or algo) of a file or entry","path,algo?,entry?"],["pack","Zip a folder at root level, the APK build step","path,to"],["align","Zip-align an APK","path,to"],["apk_info","Package, version and permissions of an APK","path"],["dex2smali","Disassemble a dex or APK into smali","path,to,dex?"],["smali2dex","Assemble a smali folder into a dex","path,to"],["install","Install an APK through Shizuku","path"],["app","Package actions: info, launch, stop, uninstall, clear, enable, disable","package,action?"],["device","Device, storage and permission status",""],["settings","Set app look: accent 0-7, amoled true/false","accent?,amoled?"]];
+const DEVICE = [["ls","List a folder or zip","path,entry?"],["read","Read a file or zip entry (binary XML decoded); offset/length for big files","path,entry?,base64?,offset?,length?"],["write","Create or overwrite a file or zip entry","path,content,entry?,base64?"],["mkdir","Create folder","path"],["delete","Delete file, folder or zip entry","path,entry?"],["copy","Copy; entry extracts from a zip, to+toEntry adds into a zip","path,to,entry?,toEntry?"],["move","Move or rename","path,to"],["zip","Compress to a new zip","path,to"],["unzip","Extract zip","path,to"],["search","Find files by name","path,query"],["apps","List installed apps and APK paths","query?"],["shell","Run a shell command through Shizuku","cmd"],["sign","Sign an APK with the app signing key","path,to"],["open","Open an APK in the app explorer UI","path"],["stat","File info","path"],["append","Append text to a file or zip entry","path,content,entry?"],["replace","Find and replace text in a file or zip entry","path,find,with?,entry?,regex?"],["grep","Search text in files, folders and zips","path,query,regex?"],["hash","SHA-256 (or algo) of a file or entry","path,algo?,entry?"],["pack","Zip a folder at root level, the APK build step","path,to"],["align","Zip-align an APK","path,to"],["apk_info","Package, version and permissions of an APK","path"],["dex2smali","Disassemble a dex or APK into smali","path,to,dex?"],["smali2dex","Assemble a smali folder into a dex","path,to"],["install","Install an APK through Shizuku","path"],["app","Package actions: info, launch, stop, uninstall, clear, enable, disable","package,action?"],["device","Device, storage and permission status",""],["scan_apk","One-call readable report of an APK: manifest, risks, libraries, native libs, packages. src = phone path, https URL (read by ranges, nothing saved) or app:package","src"],["scan_manifest","Readable manifest summary: permissions, components, exported flags, risks","src"],["scan_dex","Java-like class outline from DEX. Without filter gives a package overview; with filter (package or class) gives code outlines","src,filter?,limit?,dex?"],["scan_libs","Bundled libraries with versions, detected SDKs, native libs","src"],["scan_secrets","Find URLs, IPs, API keys and tokens in dex, assets and resources","src,limit?"],["lib_search","Search Maven Central for libraries","query,limit?"],["lib_info","Library POM: description, license, dependencies, sources availability (Google Maven, Maven Central, JitPack)","coord"],["lib_source","List or read the source code of a library straight from the repository, no download","coord,path?,filter?"],["settings","Set app look: accent 0-7, amoled true/false","accent?,amoled?"]];
 for (const [n, d, spec] of DEVICE) {
   const keys = spec ? spec.split(",") : [];
-  const ty = (k) => ({ "base64?": "boolean", "amoled?": "boolean", "regex?": "boolean", "accent?": "integer", "offset?": "integer", "length?": "integer" })[k] || "string";
+  const ty = (k) => ({ "base64?": "boolean", "amoled?": "boolean", "regex?": "boolean", "accent?": "integer", "offset?": "integer", "length?": "integer", "limit?": "integer" })[k] || "string";
   TOOLS.push({ name: "phone_" + n, description: d, inputSchema: { type: "object", properties: Object.fromEntries(keys.map((k) => [k.replace("?", ""), { type: ty(k) }])), required: keys.filter((k) => !k.endsWith("?")) } });
 }
 
@@ -107,22 +107,25 @@ export class Relay {
       this.idle = this.idle.filter((f) => f !== done);
       return job ? Response.json(job) : new Response(null, { status: 204 });
     }
-    if (path === "/auth/status") {
-      const id = url.searchParams.get("id") || "", r = this.auth.get(id);
-      if (!r || Date.now() - r.t > 180000) { this.auth.delete(id); return Response.json({ state: "expired" }); }
-      if (r.state !== "pending") this.auth.delete(id);
-      return Response.json({ state: r.state, rec: r.state === "approved" ? r : undefined });
-    }
     const body = await req.json();
     if (path === "/auth/new") {
       if (Date.now() - this.seen > 40000) return Response.json({ offline: true });
-      const id = crypto.randomUUID(), code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
-      this.auth.set(id, { state: "pending", t: Date.now(), ...body });
+      const id = crypto.randomUUID(), code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      this.auth.set(id, { state: "pending", t: Date.now(), ...body, code });
       this.push({ id, name: "auth", client: body.client, code });
-      return Response.json({ id, code });
+      return Response.json({ id });
+    }
+    if (path === "/auth/confirm") {
+      const r = this.auth.get(body.id);
+      if (!r || Date.now() - r.t > 180000) { this.auth.delete(body.id); return Response.json({ state: "expired" }); }
+      if (r.state === "denied") { this.auth.delete(body.id); return Response.json({ state: "denied" }); }
+      if (String(body.code).trim() === r.code) { this.auth.delete(body.id); return Response.json({ state: "approved", rec: r }); }
+      r.tries = (r.tries || 0) + 1;
+      if (r.tries >= 5) { this.auth.delete(body.id); return Response.json({ state: "denied" }); }
+      return Response.json({ state: "pending", left: 5 - r.tries });
     }
     if (path === "/result") {
-      if (body.auth) { const r = this.auth.get(body.id); if (r) r.state = body.approved ? "approved" : "denied"; }
+      if (body.auth) { const r = this.auth.get(body.id); if (r) r.state = "denied"; }
       else this.pending.get(body.id)?.(body);
       return new Response("ok");
     }
@@ -154,8 +157,8 @@ async function run(name, a) {
   return JSON.stringify({ size: z.size, files: names.length, dex: names.filter((n) => n.endsWith(".dex")), abis }, null, 2) + "\n\n" + axml(await z.file("AndroidManifest.xml")).slice(0, 40000);
 }
 
-const RO = new Set(["apk_overview", "apk_list", "apk_read", "phone_ls", "phone_stat", "phone_read", "phone_grep", "phone_hash", "phone_search", "phone_apps", "phone_apk_info", "phone_device"]);
-for (const t of TOOLS) t.annotations = { title: t.name, readOnlyHint: RO.has(t.name), destructiveHint: !RO.has(t.name), openWorldHint: !t.name.startsWith("phone_") };
+const RO = new Set(["apk_overview", "apk_list", "apk_read", "phone_ls", "phone_stat", "phone_read", "phone_grep", "phone_hash", "phone_search", "phone_apps", "phone_apk_info", "phone_device", "phone_scan_apk", "phone_scan_manifest", "phone_scan_dex", "phone_scan_libs", "phone_scan_secrets", "phone_lib_search", "phone_lib_info", "phone_lib_source"]);
+for (const t of TOOLS) t.annotations = { title: t.name, readOnlyHint: RO.has(t.name), destructiveHint: !RO.has(t.name), openWorldHint: !t.name.startsWith("phone_") || /^phone_(scan|lib)_/.test(t.name) };
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id" };
 const withCors = (r) => { const o = new Response(r.body, r); for (const k in CORS) o.headers.set(k, CORS[k]); return o; };
@@ -216,12 +219,18 @@ async function oauth(req, env, u, relay) {
     if (!q.get("code_challenge") || q.get("code_challenge_method") !== "S256" || q.get("response_type") !== "code") return html("Invalid request", "<p>PKCE (S256) is required.</p>", 400);
     const r = await (await relay().fetch("https://relay/auth/new", { method: "POST", body: JSON.stringify({ client: c.name, cid: q.get("client_id"), ru: q.get("redirect_uri"), ch: q.get("code_challenge"), st: q.get("state") || "" }) })).json();
     if (r.offline) return html("Phone is offline", "<p>Open APK Explorer 404, go to Settings, MCP, start the MCP service, then reload this page.</p>", 503);
-    return html("Allow " + c.name + "?", `<p>Approve this connection on your phone.</p><p>Code shown on the phone must be</p><p id=c style="font-size:48px;letter-spacing:8px;color:#fff">${esc(r.code)}</p><p id=s>Waiting for approval…</p>`, 200,
-      `const id=${JSON.stringify(r.id)};const t=setInterval(async()=>{try{const r=await(await fetch("/authorize/poll?id="+id)).json();if(r.state==="approved"){clearInterval(t);document.getElementById("s").textContent="Approved. Returning…";location.href=r.redirect}else if(r.state!=="pending"){clearInterval(t);document.getElementById("s").textContent=r.state==="denied"?"Denied on the phone.":"Request expired. Close this page and try again."}}catch(e){}},2000)`);
+    const page = '<p>A code was sent as a notification to your phone.</p><p>Type it below to let <b>' + esc(c.name) + '</b> use APK Explorer 404.</p><input id=k inputmode=numeric maxlength=6 autocomplete=off autofocus style="font-size:32px;letter-spacing:6px;text-align:center;width:8em;padding:8px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#fff"><p><button id=b style="font-size:18px;padding:10px 28px;border-radius:10px;border:0;background:#22d3ee;color:#0f172a">Allow</button></p><p id=s></p>';
+    const js = 'const id=' + JSON.stringify(r.id) + ',k=document.getElementById("k"),s=document.getElementById("s");' +
+      'async function go(){s.textContent="Checking...";try{const r=await(await fetch("/authorize/confirm",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id,code:k.value.trim()})})).json();' +
+      'if(r.redirect){s.textContent="Approved. Returning...";location.href=r.redirect}else if(r.state==="pending"){s.textContent="Wrong code. "+r.left+" tries left.";k.select()}' +
+      'else{s.textContent=r.state==="denied"?"Denied, or too many wrong codes.":"Request expired. Close this page and try again.";k.disabled=true}}catch(e){s.textContent="Network error"}}' +
+      'document.getElementById("b").onclick=go;k.addEventListener("keydown",function(e){if(e.key==="Enter")go()});';
+    return html("Connect " + c.name, page, 200, js);
   }
-  if (p === "/authorize/poll") {
-    const s = await (await relay().fetch("https://relay/auth/status?id=" + encodeURIComponent(u.searchParams.get("id") || ""))).json();
-    if (s.state !== "approved") return Response.json({ state: s.state });
+  if (p === "/authorize/confirm" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const s = await (await relay().fetch("https://relay/auth/confirm", { method: "POST", body: JSON.stringify({ id: String(b.id || ""), code: String(b.code || "") }) })).json();
+    if (s.state !== "approved") return Response.json({ state: s.state, left: s.left });
     const code = await sign(env, { t: "c", cid: s.rec.cid, ru: s.rec.ru, ch: s.rec.ch, exp: Date.now() / 1000 + 120 });
     const to = new URL(s.rec.ru);
     to.searchParams.set("code", code);

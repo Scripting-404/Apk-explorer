@@ -110,6 +110,7 @@ public class Ops {
       try{all=(Boolean)android.os.Environment.class.getMethod("isExternalStorageManager").invoke(null);}catch(Exception e){}
       return android.os.Build.MODEL+"\nandroid_sdk="+android.os.Build.VERSION.SDK_INT+"\nabis="+Arrays.toString(android.os.Build.SUPPORTED_ABIS)+"\nfree_bytes="+sf.getAvailableBytes()+"\nshizuku_enabled="+shizuku()+"\nall_files_access="+all;}
     if(op.equals("app"))return app(a);
+    if(op.startsWith("scan_")||op.startsWith("lib_"))return Scan.run(op,a);
     if(op.equals("settings")){
       if(a.has("accent"))Look.setAccent(ctx,a.getInt("accent"));
       if(a.has("amoled"))Look.setAmoled(ctx,a.getBoolean("amoled"));
